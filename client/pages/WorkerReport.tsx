@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { FileText, Download, Loader2, Users } from "lucide-react";
 import { UnifiedFilter } from "@/components/UnifiedFilter";
 import { GroupCombobox } from "@/components/GroupCombobox";
+import { LanguageSelectionDialog } from "@/components/LanguageSelectionDialog";
 import { format, startOfMonth, endOfMonth } from "date-fns";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -30,6 +31,9 @@ export default function WorkerReport() {
     endDate: filters.endDate,
   });
   const [isGenerating, setIsGenerating] = useState(false);
+  const [languageDialogOpen, setLanguageDialogOpen] = useState(false);
+  const [pendingPdfType, setPendingPdfType] = useState<"all" | "single" | null>(null);
+  const [pendingWorker, setPendingWorker] = useState<any>(null);
 
   // Filter pointages by group locally
   const filteredPointages = filters.group
@@ -62,29 +66,38 @@ export default function WorkerReport() {
 
   const workers = Object.values(workerData).sort((a: any, b: any) => a.name.localeCompare(b.name));
 
-  const addWorkerToPDF = (doc: jsPDF, worker: any, isFirst: boolean) => {
+  const addWorkerToPDF = (doc: jsPDF, worker: any, isFirst: boolean, language: "fr" | "ar" = "fr") => {
     if (!isFirst) {
       doc.addPage();
     }
 
-    const title = `${translations.workerReportTitle}: ${worker.name} (${worker.matricule})`;
-    const subtitle = `Période: ${filters.startDate} au ${filters.endDate}`;
+    // Get translations based on language
+    const getLabel = (key: string) => {
+      if (language === "ar") {
+        const arKey = `ar_${key}` as keyof typeof translations;
+        return (translations[arKey] as string) || (translations[key as keyof typeof translations] as string);
+      }
+      return translations[key as keyof typeof translations] as string;
+    };
+
+    const title = `${getLabel("workerReportTitle")}: ${worker.name} (${worker.matricule})`;
+    const period = language === "ar" ? `${getLabel("ar_period")}: ${filters.startDate} ${getLabel("ar_to")} ${filters.endDate}` : `Période: ${filters.startDate} au ${filters.endDate}`;
 
     doc.setFontSize(18);
     doc.text(title, 14, 22);
     doc.setFontSize(12);
-    doc.text(subtitle, 14, 30);
+    doc.text(period, 14, 30);
 
     doc.setFontSize(14);
-    doc.text("Résumé des statistiques", 14, 45);
+    doc.text(getLabel("ar_statisticsSummary"), 14, 45);
 
     autoTable(doc, {
       startY: 50,
       head: [[
-        translations.daysWorked,
-        translations.totalDays,
-        translations.totalHoursLabel,
-        translations.incompleteDays
+        getLabel("daysWorked"),
+        getLabel("totalDays"),
+        getLabel("totalHoursLabel"),
+        getLabel("incompleteDays")
       ]],
       body: [[
         worker.daysWorked.size,
@@ -95,7 +108,7 @@ export default function WorkerReport() {
     });
 
     doc.setFontSize(14);
-    doc.text("Détails des présences", 14, (doc as any).lastAutoTable.finalY + 15);
+    doc.text(getLabel("ar_attendanceDetails"), 14, (doc as any).lastAutoTable.finalY + 15);
 
     const recordsData = worker.records
       .sort((a: any, b: any) => a.date.localeCompare(b.date))
@@ -108,47 +121,62 @@ export default function WorkerReport() {
     autoTable(doc, {
       startY: (doc as any).lastAutoTable.finalY + 20,
       head: [[
-        translations.date,
-        translations.group,
-        translations.hours
+        getLabel("date"),
+        getLabel("group"),
+        getLabel("hours")
       ]],
       body: recordsData,
     });
   };
 
   const generateSingleWorkerPDF = (worker: any) => {
-    try {
-      const doc = new jsPDF();
-      addWorkerToPDF(doc, worker, true);
-      doc.save(`Rapport_${worker.name.replace(/\s+/g, '_')}_${filters.startDate}_to_${filters.endDate}.pdf`);
-    } catch (error) {
-      console.error("Error generating single worker PDF:", error);
-    }
+    setPendingWorker(worker);
+    setPendingPdfType("single");
+    setLanguageDialogOpen(true);
   };
 
   const generatePDF = () => {
+    setPendingPdfType("all");
+    setLanguageDialogOpen(true);
+  };
+
+  const handleLanguageSelect = (language: "fr" | "ar") => {
     setIsGenerating(true);
     try {
       const doc = new jsPDF();
 
-      workers.forEach((worker, index) => {
-        addWorkerToPDF(doc, worker, index === 0);
-      });
+      if (pendingPdfType === "single" && pendingWorker) {
+        addWorkerToPDF(doc, pendingWorker, true, language);
+        const filename = `Rapport_${pendingWorker.name.replace(/\s+/g, '_')}_${filters.startDate}_to_${filters.endDate}.pdf`;
+        doc.save(filename);
+      } else if (pendingPdfType === "all") {
+        workers.forEach((worker, index) => {
+          addWorkerToPDF(doc, worker, index === 0, language);
+        });
 
-      const filename = filters.group
-        ? `Rapport_${filters.group}_${filters.startDate}_to_${filters.endDate}.pdf`
-        : `Rapport_Complet_${filters.startDate}_to_${filters.endDate}.pdf`;
+        const filename = filters.group
+          ? `Rapport_${filters.group}_${filters.startDate}_to_${filters.endDate}.pdf`
+          : `Rapport_Complet_${filters.startDate}_to_${filters.endDate}.pdf`;
 
-      doc.save(filename);
+        doc.save(filename);
+      }
     } catch (error) {
       console.error("Error generating PDF:", error);
     } finally {
       setIsGenerating(false);
+      setPendingPdfType(null);
+      setPendingWorker(null);
     }
   };
 
   return (
-    <div className="space-y-6">
+    <>
+      <LanguageSelectionDialog
+        open={languageDialogOpen}
+        onLanguageSelect={handleLanguageSelect}
+        onOpenChange={setLanguageDialogOpen}
+      />
+      <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">{translations.workerReportTitle}</h2>
@@ -285,5 +313,6 @@ export default function WorkerReport() {
         </Card>
       )}
     </div>
+    </>
   );
 }

@@ -267,4 +267,24 @@ export const translations = {
   convertToPdf: "Convertir en PDF",
   allWorkersReport: "Rapport de tous les travailleurs",
   generatingPdf: "Génération du PDF...",
+
+  // Language selection
+  selectLanguage: "Sélectionner la langue",
+  selectLanguageForPdf: "Sélectionnez la langue du rapport PDF",
+  french: "Français",
+  arabic: "العربية",
+
+  // Arabic translations
+  ar_daysWorked: "أيام عمل",
+  ar_totalDays: "إجمالي الأيام",
+  ar_totalHoursLabel: "إجمالي الساعات",
+  ar_incompleteDays: "أيام ناقصة",
+  ar_workerReportTitle: "تقرير العامل",
+  ar_period: "الفترة",
+  ar_to: "إلى",
+  ar_statisticsSummary: "ملخص الإحصائيات",
+  ar_attendanceDetails: "تفاصيل الحضور",
+  ar_date: "التاريخ",
+  ar_group: "المجموعة",
+  ar_hours: "الساعات",
 };
