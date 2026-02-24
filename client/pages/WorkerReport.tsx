@@ -62,57 +62,64 @@ export default function WorkerReport() {
 
   const workers = Object.values(workerData).sort((a: any, b: any) => a.name.localeCompare(b.name));
 
+  const addWorkerToPDF = (doc: jsPDF, worker: any, isFirst: boolean) => {
+    if (!isFirst) {
+      doc.addPage();
+    }
+
+    const title = `${translations.workerReportTitle}: ${worker.name} (${worker.matricule})`;
+    const subtitle = `Période: ${filters.startDate} au ${filters.endDate}`;
+
+    doc.setFontSize(18);
+    doc.text(title, 14, 22);
+    doc.setFontSize(12);
+    doc.text(subtitle, 14, 30);
+
+    doc.setFontSize(14);
+    doc.text("Résumé des statistiques", 14, 45);
+
+    autoTable(doc, {
+      startY: 50,
+      head: [[
+        translations.daysWorked,
+        translations.totalDays,
+        translations.totalHoursLabel,
+        translations.incompleteDays
+      ]],
+      body: [[
+        worker.daysWorked.size,
+        worker.records.length,
+        worker.totalHours.toFixed(2),
+        worker.incompleteDays
+      ]],
+    });
+
+    doc.setFontSize(14);
+    doc.text("Détails des présences", 14, (doc as any).lastAutoTable.finalY + 15);
+
+    const recordsData = worker.records
+      .sort((a: any, b: any) => a.date.localeCompare(b.date))
+      .map((r: any) => [
+        r.date,
+        r.group,
+        r.hours.toFixed(2)
+      ]);
+
+    autoTable(doc, {
+      startY: (doc as any).lastAutoTable.finalY + 20,
+      head: [[
+        translations.date,
+        translations.group,
+        translations.hours
+      ]],
+      body: recordsData,
+    });
+  };
+
   const generateSingleWorkerPDF = (worker: any) => {
     try {
       const doc = new jsPDF();
-      const title = `${translations.workerReportTitle}: ${worker.name} (${worker.matricule})`;
-      const subtitle = `Période: ${filters.startDate} au ${filters.endDate}`;
-
-      doc.setFontSize(18);
-      doc.text(title, 14, 22);
-      doc.setFontSize(12);
-      doc.text(subtitle, 14, 30);
-
-      doc.setFontSize(14);
-      doc.text("Résumé des statistiques", 14, 45);
-
-      autoTable(doc, {
-        startY: 50,
-        head: [[
-          translations.daysWorked,
-          translations.totalDays,
-          translations.totalHoursLabel,
-          translations.incompleteDays
-        ]],
-        body: [[
-          worker.daysWorked.size,
-          worker.records.length,
-          worker.totalHours.toFixed(2),
-          worker.incompleteDays
-        ]],
-      });
-
-      doc.setFontSize(14);
-      doc.text("Détails des présences", 14, (doc as any).lastAutoTable.finalY + 15);
-
-      const recordsData = worker.records
-        .sort((a: any, b: any) => a.date.localeCompare(b.date))
-        .map((r: any) => [
-          r.date,
-          r.group,
-          r.hours.toFixed(2)
-        ]);
-
-      autoTable(doc, {
-        startY: (doc as any).lastAutoTable.finalY + 20,
-        head: [[
-          translations.date,
-          translations.group,
-          translations.hours
-        ]],
-        body: recordsData,
-      });
-
+      addWorkerToPDF(doc, worker, true);
       doc.save(`Rapport_${worker.name.replace(/\s+/g, '_')}_${filters.startDate}_to_${filters.endDate}.pdf`);
     } catch (error) {
       console.error("Error generating single worker PDF:", error);
@@ -123,39 +130,16 @@ export default function WorkerReport() {
     setIsGenerating(true);
     try {
       const doc = new jsPDF();
-      let title = `${translations.allWorkersReport} (${filters.startDate} - ${filters.endDate})`;
-      if (filters.group) {
-        title = `${translations.workerReportTitle}: ${filters.group} (${filters.startDate} - ${filters.endDate})`;
-      }
-      
-      doc.setFontSize(18);
-      doc.text(title, 14, 22);
-      
-      const tableData = workers.map((w: any) => [
-        w.matricule,
-        w.name,
-        w.group,
-        w.daysWorked.size,
-        w.records.length,
-        w.totalHours.toFixed(2),
-        w.incompleteDays
-      ]);
 
-      autoTable(doc, {
-        startY: 30,
-        head: [[
-          translations.id,
-          translations.name,
-          translations.group,
-          translations.daysWorked,
-          translations.totalDays,
-          translations.totalHoursLabel,
-          translations.incompleteDays
-        ]],
-        body: tableData,
+      workers.forEach((worker, index) => {
+        addWorkerToPDF(doc, worker, index === 0);
       });
 
-      doc.save(`Worker_Report_${filters.startDate}_to_${filters.endDate}.pdf`);
+      const filename = filters.group
+        ? `Rapport_${filters.group}_${filters.startDate}_to_${filters.endDate}.pdf`
+        : `Rapport_Complet_${filters.startDate}_to_${filters.endDate}.pdf`;
+
+      doc.save(filename);
     } catch (error) {
       console.error("Error generating PDF:", error);
     } finally {
