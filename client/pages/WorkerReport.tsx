@@ -6,9 +6,9 @@ import { Button } from "@/components/ui/button";
 import { FileText, Download, Loader2, Users } from "lucide-react";
 import { UnifiedFilter } from "@/components/UnifiedFilter";
 import { GroupCombobox } from "@/components/GroupCombobox";
+import { LanguageSelectionDialog } from "@/components/LanguageSelectionDialog";
 import { format, startOfMonth, endOfMonth } from "date-fns";
-import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
+import html2pdf from "html2pdf.js";
 
 export default function WorkerReport() {
   const [filters, setFilters] = useState<{
@@ -30,6 +30,9 @@ export default function WorkerReport() {
     endDate: filters.endDate,
   });
   const [isGenerating, setIsGenerating] = useState(false);
+  const [languageDialogOpen, setLanguageDialogOpen] = useState(false);
+  const [pendingPdfType, setPendingPdfType] = useState<"all" | "single" | null>(null);
+  const [pendingWorker, setPendingWorker] = useState<any>(null);
 
   // Filter pointages by group locally
   const filteredPointages = filters.group
@@ -62,93 +65,182 @@ export default function WorkerReport() {
 
   const workers = Object.values(workerData).sort((a: any, b: any) => a.name.localeCompare(b.name));
 
-  const addWorkerToPDF = (doc: jsPDF, worker: any, isFirst: boolean) => {
-    if (!isFirst) {
-      doc.addPage();
+  const getLabel = (key: string, language: "fr" | "ar" = "fr") => {
+    if (language === "ar") {
+      const arKey = `ar_${key}` as keyof typeof translations;
+      return (translations[arKey] as string) || (translations[key as keyof typeof translations] as string);
     }
+    return translations[key as keyof typeof translations] as string;
+  };
 
-    const title = `${translations.workerReportTitle}: ${worker.name} (${worker.matricule})`;
-    const subtitle = `Période: ${filters.startDate} au ${filters.endDate}`;
-
-    doc.setFontSize(18);
-    doc.text(title, 14, 22);
-    doc.setFontSize(12);
-    doc.text(subtitle, 14, 30);
-
-    doc.setFontSize(14);
-    doc.text("Résumé des statistiques", 14, 45);
-
-    autoTable(doc, {
-      startY: 50,
-      head: [[
-        translations.daysWorked,
-        translations.totalDays,
-        translations.totalHoursLabel,
-        translations.incompleteDays
-      ]],
-      body: [[
-        worker.daysWorked.size,
-        worker.records.length,
-        worker.totalHours.toFixed(2),
-        worker.incompleteDays
-      ]],
-    });
-
-    doc.setFontSize(14);
-    doc.text("Détails des présences", 14, (doc as any).lastAutoTable.finalY + 15);
-
-    const recordsData = worker.records
+  const generateWorkerHTML = (worker: any, language: "fr" | "ar" = "fr") => {
+    const recordsHtml = worker.records
       .sort((a: any, b: any) => a.date.localeCompare(b.date))
-      .map((r: any) => [
-        r.date,
-        r.group,
-        r.hours.toFixed(2)
-      ]);
+      .map((r: any) => `
+        <tr>
+          <td style="padding: 8px; border-bottom: 1px solid #ddd;">${r.date}</td>
+          <td style="padding: 8px; border-bottom: 1px solid #ddd;">${r.group}</td>
+          <td style="padding: 8px; border-bottom: 1px solid #ddd; text-align: right;">${r.hours.toFixed(2)}</td>
+        </tr>
+      `)
+      .join("");
 
-    autoTable(doc, {
-      startY: (doc as any).lastAutoTable.finalY + 20,
-      head: [[
-        translations.date,
-        translations.group,
-        translations.hours
-      ]],
-      body: recordsData,
-    });
+    const isArabic = language === "ar";
+    const dir = isArabic ? "rtl" : "ltr";
+
+    return `
+      <!DOCTYPE html>
+      <html dir="${dir}">
+      <head>
+        <meta charset="UTF-8">
+        <style>
+          body {
+            font-family: 'Arial', sans-serif;
+            padding: 20px;
+            direction: ${dir};
+            text-align: ${isArabic ? 'right' : 'left'};
+          }
+          h1 {
+            font-size: 24px;
+            margin-bottom: 10px;
+            border-bottom: 2px solid #333;
+            padding-bottom: 10px;
+          }
+          h2 {
+            font-size: 18px;
+            margin-top: 20px;
+            margin-bottom: 10px;
+            color: #333;
+          }
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+          }
+          th {
+            background-color: #f0f0f0;
+            padding: 10px;
+            border: 1px solid #ddd;
+            text-align: ${isArabic ? 'right' : 'left'};
+            font-weight: bold;
+          }
+          td {
+            padding: 8px;
+            border-bottom: 1px solid #ddd;
+          }
+          .summary-row {
+            text-align: ${isArabic ? 'right' : 'left'};
+          }
+          .page-break {
+            page-break-after: always;
+            margin-bottom: 20px;
+          }
+        </style>
+      </head>
+      <body>
+        <h1>${getLabel("workerReportTitle", language)}: ${worker.name} (${worker.matricule})</h1>
+        <p><strong>${isArabic ? "الفترة" : "Période"}:</strong> ${filters.startDate} ${isArabic ? "إلى" : "au"} ${filters.endDate}</p>
+
+        <h2>${getLabel("ar_statisticsSummary", language)}</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>${getLabel("daysWorked", language)}</th>
+              <th>${getLabel("totalDays", language)}</th>
+              <th>${getLabel("totalHoursLabel", language)}</th>
+              <th>${getLabel("incompleteDays", language)}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="summary-row">${worker.daysWorked.size}</td>
+              <td class="summary-row">${worker.records.length}</td>
+              <td class="summary-row">${worker.totalHours.toFixed(2)}</td>
+              <td class="summary-row">${worker.incompleteDays}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2>${getLabel("ar_attendanceDetails", language)}</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>${getLabel("date", language)}</th>
+              <th>${getLabel("group", language)}</th>
+              <th>${getLabel("hours", language)}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${recordsHtml}
+          </tbody>
+        </table>
+        <div class="page-break"></div>
+      </body>
+      </html>
+    `;
   };
 
   const generateSingleWorkerPDF = (worker: any) => {
-    try {
-      const doc = new jsPDF();
-      addWorkerToPDF(doc, worker, true);
-      doc.save(`Rapport_${worker.name.replace(/\s+/g, '_')}_${filters.startDate}_to_${filters.endDate}.pdf`);
-    } catch (error) {
-      console.error("Error generating single worker PDF:", error);
-    }
+    setPendingWorker(worker);
+    setPendingPdfType("single");
+    setLanguageDialogOpen(true);
   };
 
   const generatePDF = () => {
+    setPendingPdfType("all");
+    setLanguageDialogOpen(true);
+  };
+
+  const handleLanguageSelect = async (language: "fr" | "ar") => {
     setIsGenerating(true);
     try {
-      const doc = new jsPDF();
+      let htmlContent = "";
+      let filename = "";
+      const startDate = filters.startDate || "";
+      const endDate = filters.endDate || "";
 
-      workers.forEach((worker, index) => {
-        addWorkerToPDF(doc, worker, index === 0);
-      });
+      if (pendingPdfType === "single" && pendingWorker) {
+        htmlContent = generateWorkerHTML(pendingWorker, language);
+        filename = `Rapport_${pendingWorker.name.replace(/\s+/g, '_')}_${startDate}_to_${endDate}.pdf`;
+      } else if (pendingPdfType === "all") {
+        htmlContent = workers
+          .map((worker) => generateWorkerHTML(worker, language))
+          .join("");
 
-      const filename = filters.group
-        ? `Rapport_${filters.group}_${filters.startDate}_to_${filters.endDate}.pdf`
-        : `Rapport_Complet_${filters.startDate}_to_${filters.endDate}.pdf`;
+        filename = filters.group
+          ? `Rapport_${filters.group}_${startDate}_to_${endDate}.pdf`
+          : `Rapport_Complet_${startDate}_to_${endDate}.pdf`;
+      }
 
-      doc.save(filename);
+      const element = document.createElement("div");
+      element.innerHTML = htmlContent;
+
+      const opt = {
+        margin: 10,
+        filename: filename,
+        image: { type: "png" as const, quality: 0.98 },
+        html2canvas: { scale: 2 },
+        jsPDF: { orientation: "portrait" as const, unit: "mm", format: "a4" },
+      };
+
+      await html2pdf().set(opt).from(element).save();
     } catch (error) {
       console.error("Error generating PDF:", error);
     } finally {
       setIsGenerating(false);
+      setPendingPdfType(null);
+      setPendingWorker(null);
     }
   };
 
   return (
-    <div className="space-y-6">
+    <>
+      <LanguageSelectionDialog
+        open={languageDialogOpen}
+        onLanguageSelect={handleLanguageSelect}
+        onOpenChange={setLanguageDialogOpen}
+      />
+      <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">{translations.workerReportTitle}</h2>
@@ -179,11 +271,11 @@ export default function WorkerReport() {
         </CardHeader>
         <CardContent className="space-y-4">
           <UnifiedFilter
-            onFilterChange={(newFilters) => {
+            onFilterChange={(startDate, endDate) => {
               setFilters((prev) => ({
                 ...prev,
-                startDate: newFilters.startDate,
-                endDate: newFilters.endDate,
+                startDate,
+                endDate,
               }));
             }}
           />
@@ -285,5 +377,6 @@ export default function WorkerReport() {
         </Card>
       )}
     </div>
+    </>
   );
 }
