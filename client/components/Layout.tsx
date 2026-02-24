@@ -9,6 +9,7 @@ import {
   GitBranch,
   Menu,
   ChevronLeft,
+  FileText,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LastAddedDate } from "@/components/LastAddedDate";
@@ -48,6 +49,11 @@ const navigationItems = [
     label: translations.workers,
     href: "/workers",
     icon: Search,
+  },
+  {
+    label: translations.reports,
+    href: "/reports",
+    icon: FileText,
   },
 ];
 

@@ -13,6 +13,7 @@ import Download from "./pages/Download";
 import Delete from "./pages/Delete";
 import GroupsOverview from "./pages/GroupsOverview";
 import WorkerSearch from "./pages/WorkerSearch";
+import WorkerReport from "./pages/WorkerReport";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -31,6 +32,7 @@ const App = () => (
             <Route path="/delete" element={<Delete />} />
             <Route path="/groups" element={<GroupsOverview />} />
             <Route path="/workers" element={<WorkerSearch />} />
+            <Route path="/reports" element={<WorkerReport />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>
