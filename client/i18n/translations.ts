@@ -254,4 +254,17 @@ export const translations = {
   attendanceRecordsList: "Liste des enregistrements de présence",
   noAttendanceRecords: "Aucun enregistrement de présence trouvé",
   selectGroup: "Sélectionner ou taper un groupe",
+
+  // Reports
+  reports: "Rapports",
+  reportsDesc: "Générer des rapports par travailleur",
+  workerReportTitle: "Rapport de travailleur",
+  workerReportSubtitle: "Rapport détaillé des heures et jours travaillés par travailleur",
+  daysWorked: "Jours travaillés",
+  totalDays: "Total des jours",
+  totalHoursWorked: "Total des heures",
+  incompleteDays: "Jours < 8h",
+  convertToPdf: "Convertir en PDF",
+  allWorkersReport: "Rapport de tous les travailleurs",
+  generatingPdf: "Génération du PDF...",
 };
