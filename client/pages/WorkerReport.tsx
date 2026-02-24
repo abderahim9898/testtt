@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { usePointages } from "@/hooks/usePointages";
+import { usePointages, useAllGroups } from "@/hooks/usePointages";
 import { translations } from "@/i18n/translations";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { FileText, Download, Loader2 } from "lucide-react";
+import { FileText, Download, Loader2, Users } from "lucide-react";
 import { UnifiedFilter } from "@/components/UnifiedFilter";
+import { GroupCombobox } from "@/components/GroupCombobox";
 import { format, startOfMonth, endOfMonth } from "date-fns";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -13,16 +14,30 @@ export default function WorkerReport() {
   const [filters, setFilters] = useState<{
     startDate?: string;
     endDate?: string;
+    group?: string;
   }>({
     startDate: format(startOfMonth(new Date()), "yyyy-MM-dd"),
     endDate: format(endOfMonth(new Date()), "yyyy-MM-dd"),
+    group: "",
   });
 
-  const { pointages, loading } = usePointages(filters);
+  const { pointages, loading } = usePointages({
+    startDate: filters.startDate,
+    endDate: filters.endDate,
+  });
+  const { allGroups } = useAllGroups({
+    startDate: filters.startDate,
+    endDate: filters.endDate,
+  });
   const [isGenerating, setIsGenerating] = useState(false);
 
+  // Filter pointages by group locally
+  const filteredPointages = filters.group
+    ? pointages.filter((p) => p.group === filters.group)
+    : pointages;
+
   // Group data by worker (matricule)
-  const workerData = pointages.reduce((acc, curr) => {
+  const workerData = filteredPointages.reduce((acc, curr) => {
     if (!acc[curr.matricule]) {
       acc[curr.matricule] = {
         matricule: curr.matricule,
@@ -51,7 +66,10 @@ export default function WorkerReport() {
     setIsGenerating(true);
     try {
       const doc = new jsPDF();
-      const title = `${translations.allWorkersReport} (${filters.startDate} - ${filters.endDate})`;
+      let title = `${translations.allWorkersReport} (${filters.startDate} - ${filters.endDate})`;
+      if (filters.group) {
+        title = `${translations.workerReportTitle}: ${filters.group} (${filters.startDate} - ${filters.endDate})`;
+      }
       
       doc.setFontSize(18);
       doc.text(title, 14, 22);
@@ -118,15 +136,41 @@ export default function WorkerReport() {
             {translations.filterData}
           </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
           <UnifiedFilter
             onFilterChange={(newFilters) => {
-              setFilters({
+              setFilters((prev) => ({
+                ...prev,
                 startDate: newFilters.startDate,
                 endDate: newFilters.endDate,
-              });
+              }));
             }}
           />
+
+          <div className="pt-4 border-t space-y-2">
+            <label className="text-sm font-medium flex items-center gap-2">
+              <Users className="w-4 h-4" />
+              {translations.group}
+            </label>
+            <div className="flex gap-2">
+              <div className="flex-1">
+                <GroupCombobox
+                  value={filters.group || ""}
+                  onChange={(value) => setFilters((prev) => ({ ...prev, group: value }))}
+                  availableGroups={allGroups}
+                  placeholder={translations.allGroups}
+                />
+              </div>
+              {filters.group && (
+                <Button
+                  variant="outline"
+                  onClick={() => setFilters((prev) => ({ ...prev, group: "" }))}
+                >
+                  {translations.clear}
+                </Button>
+              )}
+            </div>
+          </div>
         </CardContent>
       </Card>
 
